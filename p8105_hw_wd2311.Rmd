@@ -10,7 +10,10 @@ library(tidyverse)
 library(broom)
 library(purrr)
 library(forcats)
+library(p8105.datasets)
+library(modelr)
 
+set.seed(123) 
 ```
 
 
@@ -26,6 +29,7 @@ theme_set(theme_minimal() + theme(legend.position = "bottom"))
 ```
 
 
+# Question 1
 ## Loading Data
 ```{r}
 homicide_raw = 
@@ -54,5 +58,96 @@ homicide_df =
 
 ```
 
+```{r}
+baltimore_df = 
+  homicide_df |>
+  filter(city_state == "Baltimore, MD")
+
+baltimore_fit = 
+  glm(
+    resolved ~ victim_age + victim_sex + victim_race,
+    data = baltimore_df,
+    family = binomial()
+  )
+
+baltimore_or =
+  baltimore_fit |>
+  tidy(conf.int = TRUE, exponentiate = TRUE) |>
+  filter(term == "victim_sexMale")
+
+baltimore_or
+
 ```
+In Baltimore, MD, after adjusting for victim age and race, homicides with male 
+victims have about 57% lower odds of being solved compared with homicides with 
+female victims (adjusted OR = 0.43, 95% CI: 0.32–0.56, p < 0.001). This indicates 
+a strong and statistically significant association between victim sex and case 
+clearance, with cases involving male victims being less likely to be solved.
+
+
+```{r}
+city_results =
+  homicide_df |>
+  group_by(city_state) |>
+  nest() |>
+  mutate(
+    model = map(
+      data,
+      ~ glm(resolved ~ victim_age + victim_sex + victim_race,
+            data = .x,
+            family = binomial())
+    ),
+    results = map(model, ~ tidy(.x, conf.int = TRUE, exponentiate = TRUE))
+  ) |>
+  unnest(results) |>
+  filter(term == "victim_sexMale") |>
+  select(city_state, estimate, conf.low, conf.high)
+
+```
+
+```{r}
+city_results =
+  city_results |>
+  mutate(city_state = fct_reorder(city_state, estimate))
+
+ggplot(city_results, aes(x = city_state, y = estimate)) +
+  geom_point() +
+  geom_errorbar(aes(ymin = conf.low, ymax = conf.high), width = 0) +
+  geom_hline(yintercept = 1, linetype = "dashed") +
+  coord_flip() +
+  labs(
+    x = "City",
+    y = "Adjusted OR (Male vs Female)",
+    title = "Adjusted Odds Ratios for Solving Homicides by City"
+  ) +
+  theme_bw()
+```
+From the plot, most cities have adjusted ORs below 1, indicating that homicides with male victims are generally less likely to be solved than those with female victims. Some cities have very wide confidence intervals, suggesting substantial uncertainty in those estimates, while a few cities have ORs near 1, meaning little difference in clearance by victim sex.
+
+
+
+# Question 2
+
+## Data Import
+```{r}
+data("weather_df")
+
+weather_boot_df = 
+  weather_df |>
+  select(tmax, tmin, prcp) |>
+  drop_na()   
+```
+
+```{r}
+
+boot_results = 
+  weather_boot_df |>
+  modelr::bootstrap(5000) |>
+  mutate(
+    model = map(strap, ~ lm(tmax ~ tmin + prcp, data = .x)),
+    glance = map(model, broom::glance),   
+    tidy   = map(model, broom::tidy)      
+  )
+```
+
 
