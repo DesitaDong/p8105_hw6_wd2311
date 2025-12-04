@@ -151,3 +151,90 @@ boot_results =
 ```
 
 
+```{r}
+rsq_boot =
+  boot_results |>
+  unnest(glance) |>
+  select(.id, r.squared)
+
+```
+
+
+```{r}
+beta_ratio_boot =
+  boot_results |>
+  unnest(tidy) |>
+  filter(term %in% c("tmin", "prcp")) |>
+  select(.id, term, estimate) |>
+  tidyr::pivot_wider(
+    names_from  = term,
+    values_from = estimate
+  ) |>
+  mutate(beta_ratio = tmin / prcp) |>
+  select(.id, beta_ratio)
+
+```
+
+
+```{r}
+boot_summary =
+  left_join(rsq_boot, beta_ratio_boot, by = ".id")
+```
+
+```{r}
+boot_ci =
+  boot_summary |>
+  summarize(
+    r2_low  = quantile(r.squared, 0.025),
+    r2_high = quantile(r.squared, 0.975),
+    ratio_low  = quantile(beta_ratio, 0.025),
+    ratio_high = quantile(beta_ratio, 0.975)
+  )
+
+boot_ci
+```
+
+
+```{r}
+boot_summary |>
+  ggplot(aes(x = r.squared)) +
+  geom_density(linewidth = 1) +
+  labs(
+    x = expression(hat(R)^2),
+    y = "Count",
+    title = expression("Bootstrap distribution of " * hat(R)^2)
+  ) +
+  theme_bw()
+```
+The estimates of R squre are tightly clustered in a narrow range and look 
+roughly bell-shaped, centered around 0.94. This indicates 
+that the model fit is quite stable across different resamples: in almost all 
+bootstrap samples the model explains about 94% of the variation in tmax. Using 
+the 2.5% and 97.5% quantiles, the 95% bootstrap confidence interval for R square 
+is approximately 0.934 to 0.947.
+
+```{r}
+boot_summary |>
+  ggplot(aes(x = beta_ratio)) +
+  geom_density(linewidth = 1) +
+  labs(
+    x = expression(hat(beta)[1] / hat(beta)[2]),
+    y = "Count",
+    title = expression("Bootstrap distribution of " * hat(beta)[1] / hat(beta)[2])
+  ) +
+  theme_bw()
+
+```
+In contrast, the bootstrap distribution of the ratio beta1/beta2 is much more spread 
+out and somewhat skewed, indicating greater uncertainty in this quantity. The 95% 
+bootstrap confidence interval about –277.17 to –125.71. This suggests that tmin 
+tends to have a much larger effect on tmax than prcp, and that the two predictors 
+affect tmax in opposite directions, although the exact strength of this relationship 
+is fairly uncertain.
+
+# Question 3
+```{r}
+
+```
+
+
